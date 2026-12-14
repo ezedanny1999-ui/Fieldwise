@@ -16,7 +16,7 @@ Rules:
 - Put anything a donor would ask about but the notes don't answer in "data_gaps".
 - Write in clear, professional donor English. Be concise.
 
-Reply with ONE JSON object and nothing else, exactly this shape:
+Return the report by calling the write_report tool, with this shape:
 {
   "title": string,
   "executive_summary": string (3-5 sentences),
@@ -27,6 +27,30 @@ Reply with ONE JSON object and nothing else, exactly this shape:
   "next_period": [string],
   "data_gaps": [string]
 }`;
+
+
+const str = { type: "string" };
+const TOOL = {
+  name: "write_report",
+  description: "Return the finished donor progress report.",
+  input_schema: {
+    type: "object",
+    required: ["title", "executive_summary", "indicators", "activities", "challenges", "lessons", "next_period", "data_gaps"],
+    properties: {
+      title: str,
+      executive_summary: str,
+      indicators: { type: "array", items: { type: "object", required: ["name", "status", "comment"], properties: {
+        name: str, baseline: { type: ["string", "null"] }, target: { type: ["string", "null"] }, achieved: { type: ["string", "null"] },
+        progress_pct: { type: ["number", "null"] }, status: { type: "string", enum: ["On track", "At risk", "Behind", "No data"] }, comment: str } } },
+      activities: { type: "array", items: { type: "object", required: ["activity", "status", "detail"], properties: {
+        activity: str, status: { type: "string", enum: ["Completed", "Ongoing", "Delayed", "Not started"] }, detail: str } } },
+      challenges: { type: "array", items: { type: "object", required: ["challenge", "mitigation"], properties: { challenge: str, mitigation: str } } },
+      lessons: { type: "array", items: str },
+      next_period: { type: "array", items: str },
+      data_gaps: { type: "array", items: str },
+    },
+  },
+};
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -74,8 +98,10 @@ export default async (req) => {
       },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: 3000,
+        max_tokens: 8000,
         system: SYSTEM,
+        tools: [TOOL],
+        tool_choice: { type: "tool", name: "write_report" },
         messages: [{ role: "user", content: userText }],
       }),
     });
@@ -93,14 +119,16 @@ export default async (req) => {
   }
 
   const data = await res.json();
+  const tool = (data.content || []).find((b) => b.type === "tool_use" && b.input);
+  if (tool && tool.input.executive_summary) return json({ report: tool.input, model: data.model || MODEL });
+
+  // Fallback: the model answered in plain text JSON.
   const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
   try {
-    const report = JSON.parse(text.slice(start, end + 1));
+    const report = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
     return json({ report, model: data.model || MODEL });
   } catch {
-    return json({ error: "The report came back malformed. Please try again." }, 502);
+    return json({ error: data.stop_reason === "max_tokens" ? "The notes were too long to finish the report. Try a shorter period." : "The report came back malformed. Please try again.", stop_reason: data.stop_reason }, 502);
   }
 };
 
