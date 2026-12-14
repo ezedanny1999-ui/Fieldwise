@@ -1,0 +1,107 @@
+// Fieldwise — turns raw field notes into a donor-ready progress report.
+// Powered by Netlify AI Gateway: ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL
+// are injected automatically by Netlify, so no keys are stored anywhere.
+
+const MODEL = "claude-sonnet-5-5";
+const MAX_INPUT = 20000; // characters, keeps requests within free-plan rate limits
+
+const SYSTEM = `You are an experienced monitoring & evaluation officer for grant-funded development projects.
+You turn a project team's raw field notes into a donor progress report.
+
+Rules:
+- Use ONLY facts in the notes and indicator list. Never invent numbers, names, dates or outcomes.
+- If an indicator has no data in the notes, set "achieved" to null and status to "No data".
+- progress_pct = achieved / target * 100 (rounded integer) when both are numeric, else null.
+- status: "On track" (>= 90% of the expected pace for the period or clearly met), "At risk" (60-89% or ambiguous evidence), "Behind" (< 60%), "No data".
+- Put anything a donor would ask about but the notes don't answer in "data_gaps".
+- Write in clear, professional donor English. Be concise.
+
+Reply with ONE JSON object and nothing else, exactly this shape:
+{
+  "title": string,
+  "executive_summary": string (3-5 sentences),
+  "indicators": [{"name": string, "baseline": string|null, "target": string|null, "achieved": string|null, "progress_pct": number|null, "status": "On track"|"At risk"|"Behind"|"No data", "comment": string}],
+  "activities": [{"activity": string, "status": "Completed"|"Ongoing"|"Delayed"|"Not started", "detail": string}],
+  "challenges": [{"challenge": string, "mitigation": string}],
+  "lessons": [string],
+  "next_period": [string],
+  "data_gaps": [string]
+}`;
+
+const json = (body, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+export default async (req) => {
+  if (req.method !== "POST") return json({ error: "Use POST" }, 405);
+
+  let input;
+  try {
+    input = await req.json();
+  } catch {
+    return json({ error: "Invalid request body" }, 400);
+  }
+
+  const { project = "", donor = "", period = "", indicators = "", notes = "" } = input || {};
+  if (!String(notes).trim()) return json({ error: "Add some field notes first." }, 400);
+
+  const userText = [
+    `Project: ${project}`,
+    `Donor / funder: ${donor}`,
+    `Reporting period: ${period}`,
+    `Logframe indicators (name | baseline | target):\n${indicators || "(none given — infer indicators only if the notes clearly state targets)"}`,
+    `Field notes:\n${notes}`,
+  ].join("\n\n");
+
+  if (userText.length > MAX_INPUT) {
+    return json({ error: `Input is too long (${userText.length} characters). Keep it under ${MAX_INPUT}.` }, 413);
+  }
+
+  const base = process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com";
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return json({ error: "AI Gateway is not active yet on this site." }, 503);
+
+  let res;
+  try {
+    res = await fetch(`${base.replace(/\/$/, "")}/v1/messages`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": key,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: 3000,
+        system: SYSTEM,
+        messages: [{ role: "user", content: userText }],
+      }),
+    });
+  } catch (e) {
+    return json({ error: "Could not reach the AI Gateway." }, 502);
+  }
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    const status = res.status === 429 ? 429 : 502;
+    return json(
+      { error: res.status === 429 ? "Busy right now — try again in a minute." : "The AI model returned an error.", detail: detail.slice(0, 300) },
+      status
+    );
+  }
+
+  const data = await res.json();
+  const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  try {
+    const report = JSON.parse(text.slice(start, end + 1));
+    return json({ report, model: data.model || MODEL });
+  } catch {
+    return json({ error: "The report came back malformed. Please try again." }, 502);
+  }
+};
+
+export const config = { path: "/api/report" };

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fieldwise — donor reports from field notes</title>
+<meta name="description" content="Paste messy field notes and your logframe. Get a donor-ready progress report with indicator tracking, honest data gaps and next steps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f6f2ea; --card:#fffdf8; --ink:#1d2421; --muted:#5f6b66; --line:#e2dccf;
+    --green:#1f6b4f; --green-soft:#e3f0e9; --amber:#a86a12; --amber-soft:#fbefd9;
+    --red:#a83a2c; --red-soft:#f8e1dc; --grey-soft:#ecebe6;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif}
+  header{padding:28px 32px 8px;max-width:1280px;margin:0 auto;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .logo{font-family:Fraunces,Georgia,serif;font-weight:700;font-size:28px;letter-spacing:-.5px}
+  .logo span{color:var(--green)}
+  .tag{color:var(--muted)}
+  main{max-width:1280px;margin:0 auto;padding:16px 32px 48px;display:grid;grid-template-columns:minmax(320px,440px) 1fr;gap:28px;align-items:start}
+  @media (max-width:900px){main{grid-template-columns:1fr;padding:12px 16px 40px}header{padding:20px 16px 4px}}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+  form .panel{position:sticky;top:16px}
+  label{display:block;font-weight:600;font-size:13px;margin:14px 0 6px}
+  label small{font-weight:400;color:var(--muted)}
+  input,textarea{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font:inherit;background:#fff;color:var(--ink)}
+  textarea{resize:vertical}
+  input:focus,textarea:focus{outline:2px solid var(--green);outline-offset:-1px;border-color:transparent}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btns{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+  button{font:inherit;font-weight:600;border-radius:9px;padding:11px 16px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink)}
+  button.primary{background:var(--green);color:#fff;border-color:var(--green);flex:1}
+  button:disabled{opacity:.6;cursor:wait}
+  .hint{font-size:12.5px;color:var(--muted);margin-top:10px}
+  .empty{display:grid;place-items:center;text-align:center;min-height:420px;color:var(--muted)}
+  .empty h2{font-family:Fraunces,Georgia,serif;color:var(--ink);font-size:26px;margin:0 0 8px}
+  .steps{display:flex;gap:18px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+  .steps div{background:var(--paper);border-radius:10px;padding:10px 14px;font-size:13px}
+  .err{background:var(--red-soft);color:var(--red);border-radius:10px;padding:12px 14px;margin-bottom:14px}
+  .loading{display:flex;align-items:center;gap:12px;color:var(--muted);padding:40px 0;justify-content:center}
+  .spin{width:20px;height:20px;border:3px solid var(--line);border-top-color:var(--green);border-radius:50%;animation:s 1s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
+  #report h1{font-family:Fraunces,Georgia,serif;font-size:28px;line-height:1.2;margin:0 0 4px}
+  #report .meta{color:var(--muted);font-size:13px;margin-bottom:18px}
+  #report h2{font-family:Fraunces,Georgia,serif;font-size:19px;margin:28px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+  .summary{font-size:16px;background:var(--paper);border-left:4px solid var(--green);padding:14px 16px;border-radius:0 10px 10px 0}
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0 0}
+  .tile{border-radius:10px;padding:10px 12px}
+  .tile b{display:block;font-size:24px;font-family:Fraunces,Georgia,serif}
+  .tile span{font-size:12px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:8px;border-bottom:1px solid var(--line)}
+  td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  .bar{height:6px;background:var(--grey-soft);border-radius:4px;margin-top:6px;min-width:80px}
+  .bar i{display:block;height:100%;border-radius:4px}
+  .pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:20px;white-space:nowrap}
+  .s-ontrack,.s-completed{background:var(--green-soft);color:var(--green)}
+  .s-atrisk,.s-ongoing{background:var(--amber-soft);color:var(--amber)}
+  .s-behind,.s-delayed{background:var(--red-soft);color:var(--red)}
+  .s-nodata,.s-notstarted{background:var(--grey-soft);color:var(--muted)}
+  .cm{color:var(--muted);font-size:13px;margin-top:3px}
+  ul{padding-left:20px;margin:6px 0} li{margin:4px 0}
+  .gaps{background:var(--amber-soft);border-radius:10px;padding:12px 16px}
+  #report .gaps h2{border:0;margin-top:0;padding-top:0}
+  .toolbar{display:flex;gap:8px;justify-content:flex-end;margin-bottom:14px;flex-wrap:wrap}
+  .toolbar button{padding:8px 12px;font-size:13px}
+  footer{max-width:1280px;margin:0 auto;padding:0 32px 32px;color:var(--muted);font-size:12.5px}
+  @media (max-width:600px){.tiles{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:1fr}}
+  @media print{
+    body{background:#fff} header,form,footer,.toolbar{display:none!important}
+    main{display:block;padding:0} .panel{border:0;padding:0} #report h2{break-after:avoid} tr{break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Field<span>wise</span></div>
+  <div class="tag">Messy field notes in. Donor-ready progress report out.</div>
+</header>
+
+<main>
+  <form id="f" autocomplete="off">
+    <div class="panel">
+      <div class="row">
+        <div><label for="project">Project</label><input id="project" placeholder="e.g. Solar cold storage for fish traders"></div>
+        <div><label for="donor">Donor / funder</label><input id="donor" placeholder="e.g. Nordic Climate Facility"></div>
+      </div>
+      <label for="period">Reporting period</label>
+      <input id="period" placeholder="e.g. Q3 2026 (Jul–Sep)">
+      <label for="indicators">Logframe indicators <small>— one per line: name | baseline | target</small></label>
+      <textarea id="indicators" rows="5" placeholder="Women trained in cold-chain business | 0 | 300"></textarea>
+      <label for="notes">Field notes <small>— paste anything: WhatsApp updates, site visit notes, call logs</small></label>
+      <textarea id="notes" rows="12" placeholder="Paste your team's raw notes here…"></textarea>
+      <div class="btns">
+        <button type="submit" class="primary" id="go">Write the report</button>
+        <button type="button" id="sample">Load example</button>
+      </div>
+      <div class="hint">Fieldwise only uses what's in your notes. Anything it can't back up goes under <b>Data gaps</b> instead of being made up.</div>
+    </div>
+  </form>
+
+  <section class="panel" id="out">
+    <div class="empty">
+      <div>
+        <h2>Reporting season, minus the dread</h2>
+        <div>Grant teams spend days turning field updates into donor reports.<br>Fieldwise does the first draft in under a minute.</div>
+        <div class="steps"><div>1 · Paste your indicators</div><div>2 · Dump your field notes</div><div>3 · Review, copy, print</div></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>Built for Netlify Unwrapped · Work tools · Powered by Netlify AI Gateway. Notes are sent to the model to write your report and are not stored.</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const cls = (s) => "s-" + String(s || "").toLowerCase().replace(/[^a-z]/g, "");
+let last = null;
+
+const SAMPLE = {
+  project: "Solar Cold Storage for Women Fish Traders",
+  donor: "Coastal Livelihoods Fund",
+  period: "Q3 2026 (July – September)",
+  indicators: [
+    "Solar freezers installed at community hubs | 0 | 40",
+    "Women traders using cold storage weekly | 0 | 600",
+    "Women trained in cold-chain business skills | 0 | 300",
+    "Reduction in post-harvest fish loss (%) | 0 | 30",
+    "Freezers on pay-as-you-go plans with on-time repayment (%) | 0 | 85"
+  ].join("\n"),
+  notes: `Jul 4 - Chika: 12 freezers delivered to Badagry, 9 installed, 3 waiting for site electrician. Hubs at Gberefu + Ajido now live.
+Jul 19 - training cohort 1 done in Badagry, 84 women attended both days, 79 got certificates. Lots asked about PAYGO terms.
+Aug 2 - rains washed out access road to Epe hub, install crew couldn't get there for ~2 wks. Rescheduled.
+Aug 10 - 14 more freezers installed (Epe x8 once road reopened, Ikorodu x6). Total installed now 23.
+Aug 22 - Cohort 2 training Ikorodu 102 women. Cohort 3 Epe 61 women (lower bc market day clash - lesson: check market calendars!!)
+Sep 1 - weekly usage log from hub agents: around 410 women using storage at least once a week across hubs. Ajido hub numbers low (~20) - agent says freezer too far from landing beach.
+Sep 12 - PAYGO: 23 units on plans, 19 paid on time this month, 4 late (2 in Epe after the flood).
+Sep 20 - one compressor fault in Ikorodu, replaced under warranty in 3 days.
+Sep 28 - 6 more freezers installed Badagry. Plan Q4: remaining units in Lekki + Ojo, cohort 4+5 training, move Ajido unit closer to beach.
+No loss survey done yet - M&E consultant starts October.`
+};
+
+$("sample").onclick = () => { for (const k in SAMPLE) $(k).value = SAMPLE[k]; $("notes").focus(); };
+
+$("f").onsubmit = async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(["project","donor","period","indicators","notes"].map((k) => [k, $(k).value]));
+  if (!body.notes.trim()) { $("notes").focus(); return; }
+  $("go").disabled = true; $("go").textContent = "Writing…";
+  $("out").innerHTML = '<div class="loading"><div class="spin"></div>Reading your notes and checking them against the logframe…</div>';
+  try {
+    const r = await fetch("/api/report", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.report) throw new Error(d.error || "Something went wrong.");
+    last = { ...d.report, _meta: body };
+    render(last);
+  } catch (err) {
+    $("out").innerHTML = `<div class="err">${esc(err.message)}</div>`;
+  } finally {
+    $("go").disabled = false; $("go").textContent = "Write the report";
+  }
+};
+
+function render(r) {
+  const ind = r.indicators || [];
+  const count = (s) => ind.filter((i) => i.status === s).length;
+  const color = { "On track":"var(--green)", "At risk":"var(--amber)", "Behind":"var(--red)" };
+  const list = (a) => (a && a.length) ? `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "<p class='cm'>None noted.</p>";
+  $("out").innerHTML = `
+    <div class="toolbar">
+      <button onclick="copyMd()" id="cp">Copy as text</button>
+      <button onclick="window.print()">Print / save PDF</button>
+    </div>
+    <div id="report">
+      <h1>${esc(r.title)}</h1>
+      <div class="meta">${esc(r._meta.donor)}${r._meta.donor && r._meta.period ? " · " : ""}${esc(r._meta.period)}</div>
+      <div class="summary">${esc(r.executive_summary)}</div>
+      ${ind.length ? `<div class="tiles">
+        <div class="tile s-ontrack"><b>${count("On track")}</b><span>On track</span></div>
+        <div class="tile s-atrisk"><b>${count("At risk")}</b><span>At risk</span></div>
+        <div class="tile s-behind"><b>${count("Behind")}</b><span>Behind</span></div>
+        <div class="tile s-nodata"><b>${count("No data")}</b><span>No data</span></div></div>
+      <h2>Indicator progress</h2>
+      <table><thead><tr><th>Indicator</th><th>Target</th><th>Achieved</th><th>Status</th></tr></thead><tbody>
+      ${ind.map((i) => `<tr><td>${esc(i.name)}<div class="cm">${esc(i.comment)}</div></td>
+        <td>${esc(i.target ?? "—")}</td>
+        <td>${esc(i.achieved ?? "—")}${typeof i.progress_pct === "number" ? `<div class="bar"><i style="width:${Math.min(100, Math.max(0, i.progress_pct))}%;background:${color[i.status] || "var(--muted)"}"></i></div><div class="cm">${i.progress_pct}%</div>` : ""}</td>
+        <td><span class="pill ${cls(i.status)}">${esc(i.status)}</span></td></tr>`).join("")}
+      </tbody></table>` : ""}
+      <h2>Activities this period</h2>
+      <table><tbody>${(r.activities || []).map((a) => `<tr><td>${esc(a.activity)}<div class="cm">${esc(a.detail)}</div></td><td style="text-align:right"><span class="pill ${cls(a.status)}">${esc(a.status)}</span></td></tr>`).join("")}</tbody></table>
+      <h2>Challenges and mitigation</h2>
+      <table><thead><tr><th>Challenge</th><th>Mitigation</th></tr></thead><tbody>${(r.challenges || []).map((c) => `<tr><td>${esc(c.challenge)}</td><td>${esc(c.mitigation)}</td></tr>`).join("")}</tbody></table>
+      <h2>Lessons learned</h2>${list(r.lessons)}
+      <h2>Plan for next period</h2>${list(r.next_period)}
+      ${(r.data_gaps || []).length ? `<div class="gaps" style="margin-top:24px"><h2>Data gaps to fill before sending</h2>${list(r.data_gaps)}</div>` : ""}
+    </div>`;
+}
+
+function toText(r) {
+  const L = [];
+  L.push(r.title, [r._meta.donor, r._meta.period].filter(Boolean).join(" · "), "", "EXECUTIVE SUMMARY", r.executive_summary, "");
+  if ((r.indicators || []).length) {
+    L.push("INDICATOR PROGRESS");
+    r.indicators.forEach((i) => L.push(`- ${i.name}: ${i.achieved ?? "no data"} of ${i.target ?? "?"}${typeof i.progress_pct === "number" ? ` (${i.progress_pct}%)` : ""} — ${i.status}. ${i.comment || ""}`));
+    L.push("");
+  }
+  L.push("ACTIVITIES"); (r.activities || []).forEach((a) => L.push(`- ${a.activity} [${a.status}]: ${a.detail}`)); L.push("");
+  L.push("CHALLENGES AND MITIGATION"); (r.challenges || []).forEach((c) => L.push(`- ${c.challenge} → ${c.mitigation}`)); L.push("");
+  L.push("LESSONS LEARNED"); (r.lessons || []).forEach((x) => L.push(`- ${x}`)); L.push("");
+  L.push("PLAN FOR NEXT PERIOD"); (r.next_period || []).forEach((x) => L.push(`- ${x}`));
+  if ((r.data_gaps || []).length) { L.push("", "DATA GAPS"); r.data_gaps.forEach((x) => L.push(`- ${x}`)); }
+  return L.join("\n");
+}
+
+async function copyMd() {
+  try { await navigator.clipboard.writeText(toText(last)); $("cp").textContent = "Copied ✓"; }
+  catch { $("cp").textContent = "Copy failed"; }
+  setTimeout(() => { $("cp").textContent = "Copy as text"; }, 1800);
+}
+</script>
+</body>
+</html>
