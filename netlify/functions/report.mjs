@@ -16,7 +16,7 @@ Rules:
 - Put anything a donor would ask about but the notes don't answer in "data_gaps".
 - Write in clear, professional donor English. Be concise.
 
-Return the report by calling the write_report tool, with this shape:
+You MUST return the report by calling the write_report tool exactly once. Do not write any other text. The tool input has this shape:
 {
   "title": string,
   "executive_summary": string (3-5 sentences),
@@ -101,7 +101,7 @@ export default async (req) => {
         max_tokens: 8000,
         system: SYSTEM,
         tools: [TOOL],
-        tool_choice: { type: "tool", name: "write_report" },
+        tool_choice: { type: "auto" },
         messages: [{ role: "user", content: userText }],
       }),
     });
@@ -128,7 +128,7 @@ export default async (req) => {
     const report = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
     return json({ report, model: data.model || MODEL });
   } catch {
-    return json({ error: data.stop_reason === "max_tokens" ? "The notes were too long to finish the report. Try a shorter period." : "The report came back malformed. Please try again.", stop_reason: data.stop_reason }, 502);
+    return json({ error: data.stop_reason === "max_tokens" ? "The notes were too long to finish the report. Try a shorter period." : "The report came back malformed. Please try again.", stop_reason: data.stop_reason, sample: text.slice(0, 300) }, 502);
   }
 };
 
